@@ -1,0 +1,29 @@
+# Локальные служебные и учебные артефакты (не для публичного репозитория)
+AGENTS.md
+CURRENT_CONTEXT.md
+PROJECT_BRIEF.md
+cv_book/
+ПЗ/
+
+# Данные, веса моделей, видео и артефакты кэша
+data/
+models/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.pt
+*.pth
+*.onnx
+*.engine
+*.parquet
+*.zip
+
+# Python / системные файлы
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+.env

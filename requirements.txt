@@ -1,0 +1,15 @@
+numpy>=2.0
+opencv-python-headless>=4.10
+scipy>=1.14
+scikit-learn>=1.5
+pandas>=2.2
+pyarrow>=17.0
+torch>=2.6
+torchvision>=0.21
+ultralytics>=8.3
+onnxruntime-gpu>=1.20
+datasets>=3.0
+huggingface-hub>=0.26
+streamlit>=1.40
+plotly>=5.24
+pytest>=8.0
