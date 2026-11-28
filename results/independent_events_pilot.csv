@@ -1,0 +1,7 @@
+dataset,action,videos,participants,common_frames,reference_events,method,frame_f1,event_f1,event_tp,event_fp,event_fn
+SAFELIFT,lifting,31,3,1302,15,rules,0.445652,0.448276,13,30,2
+SAFELIFT,lifting,31,3,1302,15,temporal_ergonet,0.451362,0.433333,13,32,2
+SAFELIFT,lowering,31,3,1302,16,rules,0.435737,0.204082,5,28,11
+SAFELIFT,lowering,31,3,1302,16,temporal_ergonet,0.424448,0.272727,6,22,10
+UTKinect-Action3D,carrying,20,10,3692,19,rules,0.103371,0.000000,0,30,19
+UTKinect-Action3D,carrying,20,10,3692,19,temporal_ergonet,0.135371,0.000000,0,43,19
