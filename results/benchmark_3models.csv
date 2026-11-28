@@ -1,0 +1,4 @@
+model,n_frames,det_rate_anon_pct,fps,lat_mean_ms,trunk_mae_vs_rtm_deg
+RTMPose-m (ONNX CUDA),300,76.0,334.7,2.99,0.0
+YOLOv11s-Pose (FP32),300,75.7,118.4,8.45,11.17
+MediaPipe PoseLandmarker,300,59.3,45.0,22.22,45.51

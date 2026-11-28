@@ -1,55 +1,58 @@
 {
   "device": "NVIDIA GeForce RTX 5060 Ti",
   "bf16": true,
-  "train_windows": 10142,
-  "val_windows": 1862,
-  "test_windows": 2294,
-  "train_time_sec": 42.89,
-  "best_val_macro_f1": 0.7203,
-  "test_risk_acc": 0.806,
-  "test_risk_macro_f1": 0.7843,
-  "test_phase_acc": 0.5266,
-  "test_phase_macro_f1": 0.5108,
-  "flip_rate_raw_reba": 0.2341,
-  "flip_rate_kalman_reba": 0.1413,
-  "flip_rate_temporal_bf16": 0.1191,
+  "train_domain_prefix": "all",
+  "test_domain_prefix": "all",
+  "train_windows": 20171,
+  "val_windows": 3675,
+  "test_windows": 3888,
+  "train_time_sec": 36.98,
+  "best_val_macro_f1": 0.827,
+  "test_risk_acc": 0.803,
+  "test_risk_macro_f1": 0.7964,
+  "test_risk_kappa_qwk": 0.8602,
+  "test_phase_acc": 0.6736,
+  "test_phase_macro_f1": 0.6499,
+  "flip_rate_raw_reba": 0.2421,
+  "flip_rate_kalman_reba": 0.1638,
+  "flip_rate_temporal_bf16": 0.1541,
   "classification_report": {
     "0": {
-      "precision": 0.8978328173374613,
-      "recall": 0.861812778603269,
-      "f1-score": 0.8794541319181198,
-      "support": 673.0
+      "precision": 0.8667621776504298,
+      "recall": 0.8630527817403709,
+      "f1-score": 0.8649035025017869,
+      "support": 701.0
     },
     "1": {
-      "precision": 0.7852882703777336,
-      "recall": 0.8263598326359832,
-      "f1-score": 0.8053007135575942,
-      "support": 956.0
+      "precision": 0.7995337995337995,
+      "recall": 0.8365853658536585,
+      "f1-score": 0.8176400476758046,
+      "support": 1640.0
     },
     "2": {
-      "precision": 0.7443609022556391,
-      "recall": 0.7292817679558011,
-      "f1-score": 0.7367441860465116,
-      "support": 543.0
+      "precision": 0.8043290043290043,
+      "recall": 0.7240841777084958,
+      "f1-score": 0.7621000820344545,
+      "support": 1283.0
     },
     "3": {
-      "precision": 0.7545454545454545,
-      "recall": 0.680327868852459,
-      "f1-score": 0.7155172413793104,
-      "support": 122.0
+      "precision": 0.677115987460815,
+      "recall": 0.8181818181818182,
+      "f1-score": 0.7409948542024014,
+      "support": 264.0
     },
-    "accuracy": 0.8060156931124673,
+    "accuracy": 0.8029835390946503,
     "macro avg": {
-      "precision": 0.7955068611290721,
-      "recall": 0.7744455620118781,
-      "f1-score": 0.784254068225384,
-      "support": 2294.0
+      "precision": 0.7869352422435122,
+      "recall": 0.8104760358710859,
+      "f1-score": 0.7964096216036118,
+      "support": 3888.0
     },
     "weighted avg": {
-      "precision": 0.806983255417865,
-      "recall": 0.8060156931124673,
-      "f1-score": 0.806052881174144,
-      "support": 2294.0
+      "precision": 0.804925013120409,
+      "recall": 0.8029835390946503,
+      "f1-score": 0.8026296502576419,
+      "support": 3888.0
     }
   }
 }

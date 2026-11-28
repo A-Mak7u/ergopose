@@ -75,6 +75,8 @@ def build_hf_split(df: pd.DataFrame, data_dir: Path) -> Dataset:
         "image",
         "frame_id",
         "video_id",
+        "domain",
+        "view",
         "frame_idx",
         "category",
         "person_box",
@@ -101,8 +103,9 @@ def build_hf_split(df: pd.DataFrame, data_dir: Path) -> Dataset:
         "risk_raw",
         "reba_kalman",
         "risk_kalman",
+        "gt_active_phase",
     ]
-    df = df[keep_cols]
+    df = df[[c for c in keep_cols if c in df.columns]]
     ds = Dataset.from_pandas(df, preserve_index=False)
     ds = ds.cast_column("image", Image())
     return ds

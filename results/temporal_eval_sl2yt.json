@@ -1,0 +1,58 @@
+{
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "bf16": true,
+  "train_domain_prefix": "safelift_",
+  "test_domain_prefix": "youtube_mmh",
+  "train_windows": 6104,
+  "val_windows": 1205,
+  "test_windows": 19269,
+  "train_time_sec": 10.43,
+  "best_val_macro_f1": 0.8085,
+  "test_risk_acc": 0.5879,
+  "test_risk_macro_f1": 0.5474,
+  "test_risk_kappa_qwk": 0.6762,
+  "test_phase_acc": 0.4642,
+  "test_phase_macro_f1": 0.4343,
+  "flip_rate_raw_reba": 0.2395,
+  "flip_rate_kalman_reba": 0.1528,
+  "flip_rate_temporal_bf16": 0.1212,
+  "classification_report": {
+    "0": {
+      "precision": 0.830289193302892,
+      "recall": 0.3702698116409299,
+      "f1-score": 0.5121464616829011,
+      "support": 5893.0
+    },
+    "1": {
+      "precision": 0.5122660367072506,
+      "recall": 0.8030195128899017,
+      "f1-score": 0.6255061851666944,
+      "support": 7021.0
+    },
+    "2": {
+      "precision": 0.72869523350987,
+      "recall": 0.5404392072844135,
+      "f1-score": 0.6206048180420297,
+      "support": 5601.0
+    },
+    "3": {
+      "precision": 0.32545577312626606,
+      "recall": 0.6392572944297082,
+      "f1-score": 0.4313199105145414,
+      "support": 754.0
+    },
+    "accuracy": 0.5879391769162904,
+    "macro avg": {
+      "precision": 0.5991765591615696,
+      "recall": 0.5882464565612383,
+      "f1-score": 0.5473943438515416,
+      "support": 19269.0
+    },
+    "weighted avg": {
+      "precision": 0.6651268729919317,
+      "recall": 0.5879391769162904,
+      "f1-score": 0.581814355863515,
+      "support": 19269.0
+    }
+  }
+}

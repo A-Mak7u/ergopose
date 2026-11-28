@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
-from sklearn.metrics import accuracy_score, classification_report, f1_score
+from sklearn.metrics import accuracy_score, classification_report, cohen_kappa_score, f1_score
 from torch.utils.data import DataLoader, Dataset
 
 from ergonomics import PHASE_NAMES
@@ -135,6 +135,8 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=1.5e-3)
     parser.add_argument("--out-model", default="models/temporal_ergonet_bf16.pt")
     parser.add_argument("--out-metrics", default="results/temporal_eval.json")
+    parser.add_argument("--train-domain-prefix", default="", help="Фильтр доменов для train/val")
+    parser.add_argument("--test-domain-prefix", default="", help="Фильтр доменов для test")
     args = parser.parse_args()
 
     torch.set_float32_matmul_precision("high")
@@ -145,6 +147,13 @@ def main() -> None:
     train_df = pd.read_parquet(data_dir / "train.parquet")
     val_df = pd.read_parquet(data_dir / "validation.parquet")
     test_df = pd.read_parquet(data_dir / "test.parquet")
+
+    if args.train_domain_prefix and "domain" in train_df.columns:
+        train_df = train_df[train_df["domain"].str.startswith(args.train_domain_prefix)].reset_index(drop=True)
+        val_df = val_df[val_df["domain"].str.startswith(args.train_domain_prefix)].reset_index(drop=True)
+    if args.test_domain_prefix and "domain" in test_df.columns:
+        all_meta = pd.read_parquet(data_dir / "metadata.parquet")
+        test_df = all_meta[all_meta["domain"].str.startswith(args.test_domain_prefix)].reset_index(drop=True)
 
     train_ds = ErgonomicWindowDataset(train_df, seq_len=args.seq_len)
     val_ds = ErgonomicWindowDataset(val_df, seq_len=args.seq_len)
@@ -234,6 +243,7 @@ def main() -> None:
 
     test_acc = float(accuracy_score(test_r_true, test_r_preds))
     test_f1 = float(f1_score(test_r_true, test_r_preds, average="macro", zero_division=0))
+    test_kappa = float(cohen_kappa_score(test_r_true, test_r_preds, weights="quadratic"))
     phase_acc = float(accuracy_score(test_p_true, test_p_preds))
     phase_f1 = float(f1_score(test_p_true, test_p_preds, average="macro", zero_division=0))
 
@@ -245,6 +255,8 @@ def main() -> None:
     metrics = {
         "device": torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu",
         "bf16": use_bf16,
+        "train_domain_prefix": args.train_domain_prefix or "all",
+        "test_domain_prefix": args.test_domain_prefix or "all",
         "train_windows": len(train_ds),
         "val_windows": len(val_ds),
         "test_windows": len(test_ds),
@@ -252,6 +264,7 @@ def main() -> None:
         "best_val_macro_f1": round(best_val_f1, 4),
         "test_risk_acc": round(test_acc, 4),
         "test_risk_macro_f1": round(test_f1, 4),
+        "test_risk_kappa_qwk": round(test_kappa, 4),
         "test_phase_acc": round(phase_acc, 4),
         "test_phase_macro_f1": round(phase_f1, 4),
         "flip_rate_raw_reba": round(raw_flip, 4),

@@ -1,0 +1,18 @@
+{
+  "available": true,
+  "safelift_frames": 11232,
+  "safelift_videos": 182,
+  "side_frames": 6160,
+  "oblique_frames": 5072,
+  "active_phase_precision": 0.4762,
+  "active_phase_recall": 0.7883,
+  "active_phase_f1": 0.5937,
+  "niosh_h_samples": 182,
+  "niosh_h_pearson_r": 0.2618,
+  "niosh_h_spearman_rho": 0.2371,
+  "niosh_h_p_value": 0.000357,
+  "sym_twist_ratio_mean": 0.6871,
+  "asym_twist_ratio_mean": 0.0,
+  "mean_reba_side": 6.03,
+  "mean_reba_oblique": 6.64
+}
