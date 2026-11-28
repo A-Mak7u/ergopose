@@ -1,0 +1,10 @@
+model,batch,fps,lat_mean_ms,lat_p50_ms,lat_p95_ms,peak_vram_mb,trunk_mae_deg
+YOLO11s-Pose (PyTorch FP32),1,127.1,7.87,7.72,8.06,97.3,0.0
+YOLO11s-Pose (PyTorch BF16),1,91.9,10.88,9.82,10.2,122.6,0.506
+YOLO11n-Pose (PyTorch BF16),1,99.9,10.01,9.77,10.22,102.7,21.984
+"YOLO11s-Pose (TensorRT FP32, b=1)",1,255.4,3.92,3.86,4.23,50.6,0.707
+"YOLO11s-Pose (TensorRT FP16, b=1)",1,381.9,2.62,2.56,2.94,50.4,0.752
+"YOLO11s-Pose (TensorRT FP16, b=16)",16,428.7,2.33,2.28,2.61,237.6,0.752
+"YOLO11n-Pose (TensorRT FP16, b=1)",1,434.8,2.3,2.24,2.63,23.2,25.398
+RTMPose-m (ONNX CUDA EP),1,338.9,2.95,2.94,3.03,0.0,4.72
+RTMPose-m (TensorRT 11 FP16),1,1573.5,0.64,0.63,0.64,23.2,0.222

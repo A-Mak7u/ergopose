@@ -49,27 +49,38 @@ class YOLOPoseExtractor:
 
     def predict(self, frame: np.ndarray) -> tuple[Optional[np.ndarray], np.ndarray, np.ndarray]:
         """Возвращает (person_box, keypoints(17,2), confidences(17,)) для основного человека."""
+        all_res = self.predict_all(frame)
+        if not all_res:
+            return None, np.zeros((17, 2), dtype=np.float64), np.zeros(17, dtype=np.float64)
+        boxes = np.array([r[0] for r in all_res])
+        idx = _select_primary_person(boxes)
+        return all_res[idx]
+
+    def predict_all(self, frame: np.ndarray) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        """Возвращает список (box, keypoints, confidences) для всех людей на кадре."""
         if self.is_engine:
             res = self.model.predict(frame, imgsz=self.imgsz, device=self.device, verbose=False)[0]
         elif self.use_bf16 and torch.cuda.is_available():
             with torch.amp.autocast("cuda", dtype=torch.bfloat16):
                 res = self.model.predict(
-                    frame, imgsz=self.imgsz, device=self.device, half=False, verbose=False
+                    frame, imgsz=self.imgsz, device=self.device, verbose=False
                 )[0]
         else:
             res = self.model.predict(frame, imgsz=self.imgsz, device=self.device, verbose=False)[0]
 
         if res.keypoints is None or res.boxes is None or len(res.boxes) == 0:
-            return None, np.zeros((17, 2), dtype=np.float64), np.zeros(17, dtype=np.float64)
+            return []
 
         boxes = res.boxes.xyxy.cpu().numpy()
-        idx = _select_primary_person(boxes)
-        kpts = res.keypoints.xy[idx].cpu().numpy().astype(np.float64)
-        if res.keypoints.conf is not None:
-            confs = res.keypoints.conf[idx].cpu().numpy().astype(np.float64)
-        else:
-            confs = np.ones(17, dtype=np.float64)
-        return boxes[idx], kpts, confs
+        out = []
+        for idx in range(len(boxes)):
+            kpts = res.keypoints.xy[idx].cpu().numpy().astype(np.float64)
+            if res.keypoints.conf is not None:
+                confs = res.keypoints.conf[idx].cpu().numpy().astype(np.float64)
+            else:
+                confs = np.ones(17, dtype=np.float64)
+            out.append((boxes[idx], kpts, confs))
+        return out
 
 
 class CargoBoxDetector:
@@ -180,8 +191,7 @@ class RTMPoseONNXExtractor:
         y_locs = np.argmax(simcc_y[0], axis=-1).astype(np.float64)
         max_x = np.max(simcc_x[0], axis=-1)
         max_y = np.max(simcc_y[0], axis=-1)
-        raw_scores = 0.5 * (max_x + max_y)
-        confs = 1.0 / (1.0 + np.exp(-np.clip(raw_scores, -10.0, 10.0)))
+        confs = np.clip(np.minimum(max_x, max_y), 0.0, 1.0).astype(np.float64)
 
         pts_crop = np.stack([x_locs / self.simcc_split_ratio, y_locs / self.simcc_split_ratio], axis=-1)
         ones = np.ones((17, 1), dtype=np.float64)

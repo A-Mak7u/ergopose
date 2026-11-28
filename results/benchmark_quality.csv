@@ -1,0 +1,5 @@
+pipeline,trunk_jitter_deg,knee_jitter_deg
+YOLOv11s-Pose (Raw),6.96,16.94
+YOLOv11s-Pose + Kalman,2.16,8.49
+RTMPose-m (Raw),5.15,25.04
+RTMPose-m + Kalman (Proposed),4.08,11.33
