@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Iterator, Optional, Sequence
 
 import cv2
 import numpy as np
@@ -30,6 +31,38 @@ def _select_primary_person(boxes: np.ndarray) -> int:
     return int(np.argmax(areas))
 
 
+def _fixed_yolo_engine(weights: str, task: str) -> dict | None:
+    """Читает параметры фиксированного пакета из экспорта Ultralytics."""
+    with Path(weights).open("rb") as stream:
+        header_size = int.from_bytes(stream.read(4), "little", signed=True)
+        if not 0 < header_size <= 1024 * 1024:
+            return None
+        try:
+            metadata = json.loads(stream.read(header_size))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return None
+    if not isinstance(metadata, dict) or metadata.get("args", {}).get("dynamic"):
+        return None
+    if metadata.get("task") != task:
+        raise ValueError(f"Expected an Ultralytics {task} engine: {weights}")
+    if int(metadata["batch"]) < 1:
+        raise ValueError(f"Invalid engine batch size: {weights}")
+    return metadata
+
+
+def _frame_batches(
+    frames: Sequence[np.ndarray], size: int, pad: bool
+) -> Iterator[tuple[list[np.ndarray], int]]:
+    if size < 1:
+        raise ValueError("Batch size must be positive")
+    for start in range(0, len(frames), size):
+        chunk = list(frames[start:start + size])
+        valid = len(chunk)
+        if pad:
+            chunk.extend([chunk[-1]] * (size - valid))
+        yield chunk, valid
+
+
 class YOLOPoseExtractor:
     """Обёртка над Ultralytics YOLOv11-Pose с поддержкой BF16/FP16 и TensorRT Engine."""
 
@@ -46,6 +79,11 @@ class YOLOPoseExtractor:
         self.imgsz = imgsz
         self.model = YOLO(weights)
         self.is_engine = weights.endswith(".engine")
+        self.engine_batch = None
+        metadata = _fixed_yolo_engine(weights, "pose") if self.is_engine else None
+        if metadata is not None:
+            self.engine_batch = int(metadata["batch"])
+            self.imgsz = tuple(metadata["imgsz"])
 
     def predict(self, frame: np.ndarray) -> tuple[Optional[np.ndarray], np.ndarray, np.ndarray]:
         """Возвращает (person_box, keypoints(17,2), confidences(17,)) для основного человека."""
@@ -72,9 +110,9 @@ class YOLOPoseExtractor:
 
     def predict_all(self, frame: np.ndarray) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """Возвращает список (box, keypoints, confidences) для всех людей на кадре."""
-        if self.is_engine:
-            res = self.model.predict(frame, imgsz=self.imgsz, device=self.device, verbose=False)[0]
-        elif self.use_bf16 and torch.cuda.is_available():
+        if self.engine_batch is not None:
+            return self.predict_all_batch([frame])[0]
+        if not self.is_engine and self.use_bf16 and torch.cuda.is_available():
             with torch.amp.autocast("cuda", dtype=torch.bfloat16):
                 res = self.model.predict(frame, imgsz=self.imgsz, device=self.device, verbose=False)[0]
         else:
@@ -89,12 +127,11 @@ class YOLOPoseExtractor:
             return []
         use_half = (not self.is_engine) and torch.cuda.is_available()
         all_out: list[list[tuple[np.ndarray, np.ndarray, np.ndarray]]] = []
-        for i in range(0, len(frames), batch_size):
-            chunk = list(frames[i : i + batch_size])
+        for chunk, valid in _frame_batches(frames, self.engine_batch or batch_size, self.engine_batch is not None):
             preds = self.model.predict(
-                chunk, imgsz=self.imgsz, device=self.device, half=use_half, verbose=False
+                chunk, imgsz=self.imgsz, device=self.device, half=use_half, verbose=False,
             )
-            for res in preds:
+            for res in preds[:valid]:
                 all_out.append(self._parse_results(res))
         return all_out
 
@@ -113,11 +150,28 @@ class CargoBoxDetector:
     ) -> None:
         self.conf = conf
         self.device = device
-        self.model = YOLO(weights)
-        self.model.set_classes(list(classes or self.DEFAULT_CLASSES))
+        self.imgsz = 640
+        self.engine_batch = None
+        required_classes = list(classes or self.DEFAULT_CLASSES)
+        if weights.endswith(".engine"):
+            metadata = _fixed_yolo_engine(weights, "detect")
+            if metadata is None:
+                raise ValueError("Cargo inference requires a fixed-shape Ultralytics engine with class metadata")
+            names = metadata["names"]
+            exported_classes = [names[str(i)] for i in range(len(names))] if isinstance(names, dict) else names
+            if exported_classes != required_classes:
+                raise ValueError("Cargo engine was exported with different object classes")
+            self.engine_batch = int(metadata["batch"])
+            self.imgsz = tuple(metadata["imgsz"])
+            self.model = YOLO(weights, task="detect")
+        else:
+            self.model = YOLO(weights)
+            self.model.set_classes(required_classes)
 
     def detect(self, frame: np.ndarray) -> list[list[float]]:
         """Возвращает список bbox грузов [[x1, y1, x2, y2], ...]."""
+        if self.engine_batch:
+            return self.detect_batch([frame])[0]
         res = self.model.predict(frame, conf=self.conf, imgsz=640, device=self.device, verbose=False)[0]
         if res.boxes is None or len(res.boxes) == 0:
             return []
@@ -127,14 +181,13 @@ class CargoBoxDetector:
         """Батчевая FP16-детекция грузов для массовой обработки кадров."""
         if not frames:
             return []
-        use_half = torch.cuda.is_available()
+        use_half = not self.engine_batch and torch.cuda.is_available()
         out: list[list[list[float]]] = []
-        for i in range(0, len(frames), batch_size):
-            chunk = list(frames[i : i + batch_size])
+        for chunk, valid in _frame_batches(frames, self.engine_batch or batch_size, self.engine_batch is not None):
             preds = self.model.predict(
-                chunk, conf=self.conf, imgsz=640, device=self.device, half=use_half, verbose=False
+                chunk, conf=self.conf, imgsz=self.imgsz, device=self.device, half=use_half, verbose=False
             )
-            for res in preds:
+            for res in preds[:valid]:
                 if res.boxes is None or len(res.boxes) == 0:
                     out.append([])
                 else:
@@ -235,9 +288,17 @@ class RTMPoseONNXExtractor:
         simcc_x, simcc_y = self.session.run(None, {self.input_name: inp})
         return self._decode_simcc(simcc_x, simcc_y, M_inv)
 
+    def predict_on_boxes(
+        self, frames: Sequence[np.ndarray], boxes: Sequence[np.ndarray]
+    ) -> list[tuple[np.ndarray, np.ndarray]]:
+        """Предсказывает позы в порядке входных кадров."""
+        if len(frames) != len(boxes):
+            raise ValueError("Each RTMPose frame needs one box")
+        return [self.predict_on_box(frame, box) for frame, box in zip(frames, boxes)]
+
 
 class RTMPoseTRT11Extractor(RTMPoseONNXExtractor):
-    """Ускоренный инференс RTMPose-m через нативный TensorRT 11 FP16 Engine (~1570 FPS)."""
+    """Инференс RTMPose через нативный TensorRT с фиксированным размером пакета."""
 
     def __init__(self, engine_path: str | Path, simcc_split_ratio: float = 2.0) -> None:
         import tensorrt as trt
@@ -247,30 +308,77 @@ class RTMPoseTRT11Extractor(RTMPoseONNXExtractor):
             raise FileNotFoundError(f"TRT engine не найден: {engine_path}")
         self.simcc_split_ratio = simcc_split_ratio
         self.in_h, self.in_w = 256, 192
-        runtime = trt.Runtime(trt.Logger(trt.Logger.WARNING))
-        self.engine = runtime.deserialize_cuda_engine(engine_path.read_bytes())
+        self.runtime = trt.Runtime(trt.Logger(trt.Logger.WARNING))
+        self.engine = self.runtime.deserialize_cuda_engine(engine_path.read_bytes())
+        if self.engine is None:
+            raise ValueError(f"TensorRT could not load {engine_path}")
         self.context = self.engine.create_execution_context()
-        self.in_name = self.engine.get_tensor_name(0)
-        self.out_names = [self.engine.get_tensor_name(i) for i in range(1, self.engine.num_io_tensors)]
-        self.inp_gpu = torch.empty((1, 3, self.in_h, self.in_w), dtype=torch.float32, device="cuda:0")
-        self.out_gpus = {
-            nm: torch.empty(tuple(self.engine.get_tensor_shape(nm)), dtype=torch.float32, device="cuda:0")
-            for nm in self.out_names
-        }
-        self.context.set_tensor_address(self.in_name, self.inp_gpu.data_ptr())
-        for nm, tens in self.out_gpus.items():
-            self.context.set_tensor_address(nm, tens.data_ptr())
+        if self.context is None:
+            raise RuntimeError(f"TensorRT could not allocate a context for {engine_path}")
+        names = [self.engine.get_tensor_name(i) for i in range(self.engine.num_io_tensors)]
+        inputs = [name for name in names if self.engine.get_tensor_mode(name) == trt.TensorIOMode.INPUT]
+        self.out_names = ("simcc_x", "simcc_y")
+        if len(inputs) != 1 or set(names) != set(inputs) | set(self.out_names):
+            raise ValueError(f"Unexpected RTMPose tensor names: {names}")
+        self.in_name = inputs[0]
+        shape = tuple(self.engine.get_tensor_shape(self.in_name))
+        if len(shape) != 4 or shape[0] < 1 or shape[1:] != (3, self.in_h, self.in_w):
+            raise ValueError(f"RTMPose requires a fixed B×3×256×192 input, got {shape}")
+        self.batch_size = shape[0]
+        self.queue_size = self.batch_size if self.batch_size > 1 else 16
+        for name, bins in zip(self.out_names, (384, 512)):
+            if tuple(self.engine.get_tensor_shape(name)) != (self.batch_size, 17, bins):
+                raise ValueError(f"Unexpected RTMPose shape for {name}")
+
+        self.stream = torch.cuda.Stream(device="cuda:0")
+        self.device_tensors = {}
+        self.host_tensors = {}
+        dtypes = {trt.float32: torch.float32, trt.float16: torch.float16}
+        for name in names:
+            dtype = dtypes.get(self.engine.get_tensor_dtype(name))
+            if dtype is None:
+                raise ValueError(f"Unsupported RTMPose I/O dtype for {name}")
+            tensor_shape = tuple(self.engine.get_tensor_shape(name))
+            with torch.cuda.stream(self.stream):
+                self.device_tensors[name] = torch.empty(tensor_shape, dtype=dtype, device="cuda:0")
+            self.host_tensors[name] = torch.empty((self.queue_size, *tensor_shape[1:]), dtype=dtype, pin_memory=True)
+            self.context.set_tensor_address(name, self.device_tensors[name].data_ptr())
 
     def predict_on_box(self, frame: np.ndarray, person_box: Optional[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         if person_box is None:
             return np.zeros((17, 2), dtype=np.float64), np.zeros(17, dtype=np.float64)
-        inp, M_inv = self._preprocess_crop(frame, person_box)
-        self.inp_gpu.copy_(torch.from_numpy(inp))
-        self.context.execute_async_v3(stream_handle=torch.cuda.current_stream().cuda_stream)
-        torch.cuda.synchronize()
-        sx = self.out_gpus[self.out_names[0]].cpu().numpy()
-        sy = self.out_gpus[self.out_names[1]].cpu().numpy()
-        return self._decode_simcc(sx, sy, M_inv)
+        return self.predict_on_boxes([frame], [person_box])[0]
+
+    def predict_on_boxes(
+        self, frames: Sequence[np.ndarray], boxes: Sequence[np.ndarray]
+    ) -> list[tuple[np.ndarray, np.ndarray]]:
+        if len(frames) != len(boxes):
+            raise ValueError("Each RTMPose frame needs one box")
+        results = []
+        staging = self.host_tensors[self.in_name].numpy()
+        simcc_x, simcc_y = (self.host_tensors[name].numpy() for name in self.out_names)
+        for start in range(0, len(frames), self.queue_size):
+            stop = min(start + self.queue_size, len(frames))
+            inverse = []
+            for slot, index in enumerate(range(start, stop)):
+                crop, transform = self._preprocess_crop(frames[index], boxes[index])
+                staging[slot] = crop[0]
+                inverse.append(transform)
+            staging[len(inverse):] = 0
+            with torch.cuda.stream(self.stream):
+                for slot in range(0, len(inverse), self.batch_size):
+                    batch = slice(slot, slot + self.batch_size)
+                    self.device_tensors[self.in_name].copy_(self.host_tensors[self.in_name][batch], non_blocking=True)
+                    if not self.context.execute_async_v3(stream_handle=self.stream.cuda_stream):
+                        raise RuntimeError("RTMPose TensorRT inference failed")
+                    for name in self.out_names:
+                        self.host_tensors[name][batch].copy_(self.device_tensors[name], non_blocking=True)
+            self.stream.synchronize()
+            results.extend(
+                self._decode_simcc(simcc_x[i:i+1], simcc_y[i:i+1], transform)
+                for i, transform in enumerate(inverse)
+            )
+        return results
 
 
 class MediaPipePoseExtractor:

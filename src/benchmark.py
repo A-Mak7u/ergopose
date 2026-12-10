@@ -6,6 +6,7 @@ import argparse
 import json
 import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import cv2
 import numpy as np
@@ -15,6 +16,48 @@ from ultralytics import YOLO
 
 from ergonomics import compute_biomechanical_angles
 from pose_extractors import RTMPoseONNXExtractor
+
+
+def build_rtmpose_batch_engine(source: Path, target: Path, batch_size: int) -> None:
+    """Пересобирает готовый RTMPose ONNX с фиксированным размером пакета."""
+    import onnx
+    import tensorrt as trt
+
+    model = onnx.load(source)
+    tensors = {value.name: value for value in (*model.graph.input, *model.graph.output)}
+    if len(model.graph.input) != 1 or set(tensors) != {model.graph.input[0].name, "simcc_x", "simcc_y"}:
+        raise ValueError("Expected one RTMPose input and two SimCC outputs")
+    for value in tensors.values():
+        first_axis = value.type.tensor_type.shape.dim[0]
+        if first_axis.dim_value != 1:
+            raise ValueError("Engine export expects a batch-1 RTMPose ONNX")
+        first_axis.dim_value = batch_size
+    onnx.checker.check_model(model)
+
+    logger = trt.Logger(trt.Logger.WARNING)
+    builder = trt.Builder(logger)
+    network = builder.create_network()
+    parser = trt.OnnxParser(network, logger)
+    if not parser.parse(model.SerializeToString()):
+        raise ValueError("\n".join(str(parser.get_error(i)) for i in range(parser.num_errors)))
+    if tuple(network.get_input(0).shape) != (batch_size, 3, 256, 192):
+        raise ValueError("Unexpected RTMPose input shape")
+    if any(network.get_output(i).shape[0] != batch_size for i in range(network.num_outputs)):
+        raise ValueError("The RTMPose ONNX graph does not propagate the requested batch size")
+    config = builder.create_builder_config()
+    config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 2 << 30)
+    engine = builder.build_serialized_network(network, config)
+    if engine is None:
+        raise RuntimeError("TensorRT could not build an RTMPose engine")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=target.parent, suffix=".engine.tmp", delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            output.write(bytes(engine))
+            output.close()
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def load_test_frames(data_dir: Path, limit: int = 200) -> tuple[list[np.ndarray], pd.DataFrame]:
@@ -255,11 +298,19 @@ def main() -> None:
     parser.add_argument("--data-dir", default="data/dataset_hf")
     parser.add_argument("--out-dir", default="results")
     parser.add_argument("--limit", type=int, default=200)
+    parser.add_argument("--build-rtmpose-engine", type=Path, help="Собрать указанный движок из --rtmpose-onnx")
+    parser.add_argument("--rtmpose-batch", type=int, default=16, help="Размер фиксированного пакета при сборке")
     parser.add_argument(
         "--rtmpose-onnx",
         default=str(Path.home() / ".cache/rtmlib/hub/checkpoints/rtmpose_m_256x192.onnx"),
     )
     args = parser.parse_args()
+    if args.build_rtmpose_engine:
+        if args.rtmpose_batch < 1:
+            parser.error("--rtmpose-batch должен быть положительным")
+        build_rtmpose_batch_engine(Path(args.rtmpose_onnx), args.build_rtmpose_engine, args.rtmpose_batch)
+        print(f"RTMPose TensorRT, batch={args.rtmpose_batch}: {args.build_rtmpose_engine}")
+        return
 
     data_dir = Path(args.data_dir)
     out_dir = Path(args.out_dir)

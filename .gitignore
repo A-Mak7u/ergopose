@@ -4,6 +4,26 @@ CURRENT_CONTEXT.md
 PROJECT_BRIEF.md
 cv_book/
 ПЗ/
+docs/superpowers/
+
+# LaTeX артефакты сборки (misis-article-latex)
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.xdv
+*.pdf
+/build/
+example/build/
+dist/
+.ci-fontcheck/
 
 # Данные, веса моделей, видео и артефакты кэша
 data/

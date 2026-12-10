@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from ergonomics import ErgonomicSequenceAnalyzer, compute_biomechanical_angles, compute_reba_score
-from occlusion_kalman import FilterConfig, SkeletonOcclusionFilter
+from occlusion_kalman import FilterConfig, SkeletonOcclusionFilter, redact_frame_faces
 
 
 def _make_upright_pose(trunk_dx: float = 0.0, knee_bend: float = 0.0) -> np.ndarray:
@@ -92,3 +92,22 @@ def test_sequence_analyzer_tracks_phases() -> None:
         m = analyzer.step(pose, has_load=True)
         phases.append(m.phase)
     assert "lifting" in phases or "lowering" in phases
+
+
+def test_redaction_covers_detected_faces_and_leaves_lower_body_sharp() -> None:
+    frame = np.random.default_rng(0).integers(0, 256, (320, 400, 3), dtype=np.uint8)
+    secondary_face = np.zeros((17, 2))
+    secondary_face[:5] = [[70, 64], [66, 60], [73, 60], [62, 63], [77, 63]]
+    primary_face = secondary_face.copy()
+    primary_face[:5, 0] += 155
+    confs = np.zeros(17)
+    confs[:5] = 0.9
+    detected_people = [(np.array([45, 39, 105, 210]), secondary_face, confs)]
+
+    redacted = redact_frame_faces(
+        frame, detected_people, observed_primary_keypoints=primary_face, observed_primary_confidences=confs
+    )
+
+    assert not np.array_equal(redacted[53:73, 60:83], frame[53:73, 60:83])
+    assert not np.array_equal(redacted[53:73, 215:238], frame[53:73, 215:238])
+    np.testing.assert_array_equal(redacted[130:], frame[130:])

@@ -52,9 +52,10 @@ class ErgonomicWindowDataset(Dataset):
     def __init__(self, df: pd.DataFrame, seq_len: int = 16) -> None:
         self.seq_len = seq_len
         self.samples: list[tuple[np.ndarray, int, int]] = []
+        self.window_end_rows: list[int] = []
 
-        for _vid, grp in df.groupby("video_id", sort=False):
-            grp = grp.sort_values("frame_idx").reset_index(drop=True)
+        for _vid, grp in df.reset_index(drop=True).groupby("video_id", sort=False):
+            grp = grp.sort_values("frame_idx")
             if len(grp) < seq_len:
                 continue
             feats = np.stack([build_feature_vector(grp.iloc[i]) for i in range(len(grp))], axis=0)
@@ -65,9 +66,10 @@ class ErgonomicWindowDataset(Dataset):
             for end in range(seq_len - 1, len(grp)):
                 start = end - seq_len + 1
                 # Допускаем только непрерывные отрезки (разрыв <= 3 кадра)
-                if np.max(np.diff(fidx[start : end + 1])) > 3:
+                if np.any(np.diff(fidx[start : end + 1]) > 3):
                     continue
                 self.samples.append((feats[start : end + 1], int(risks[end]), int(phases[end])))
+                self.window_end_rows.append(int(grp.index[end]))
 
     def __len__(self) -> int:
         return len(self.samples)
@@ -119,11 +121,22 @@ class TemporalErgoNet(nn.Module):
         return self.head_risk(feat), self.head_phase(feat)
 
 
-def compute_prediction_jitter(preds: np.ndarray) -> float:
-    """Доля кадров, где класс риска меняется по сравнению с предыдущим кадром."""
-    if len(preds) < 2:
-        return 0.0
-    return float(np.mean(preds[1:] != preds[:-1]))
+def window_flip_rates(
+    frames: pd.DataFrame, predictions: list[int]
+) -> tuple[tuple[float, float, float], int]:
+    """Сравнивает три ряда риска на общих соседних кадрах внутри видео."""
+    if len(frames) != len(predictions):
+        raise ValueError("Каждый прогноз должен соответствовать одному концу окна")
+    video = frames["video_id"].to_numpy()
+    indices = frames["frame_idx"].to_numpy()
+    adjacent = (video[1:] == video[:-1]) & (np.diff(indices) == 1)
+    transitions = int(np.count_nonzero(adjacent))
+    if transitions == 0:
+        return (0.0, 0.0, 0.0), 0
+
+    values = np.column_stack((frames["risk_raw"], frames["risk_kalman"], predictions))
+    raw, kalman, temporal = (values[1:] != values[:-1])[adjacent].mean(axis=0)
+    return (float(raw), float(kalman), float(temporal)), transitions
 
 
 def main() -> None:
@@ -247,10 +260,8 @@ def main() -> None:
     phase_acc = float(accuracy_score(test_p_true, test_p_preds))
     phase_f1 = float(f1_score(test_p_true, test_p_preds, average="macro", zero_division=0))
 
-    # Сравнение стабильности (flip rate) с одно-кадровым REBA без Калмана на test_df
-    raw_flip = compute_prediction_jitter(test_df["risk_raw"].to_numpy())
-    kalman_flip = compute_prediction_jitter(test_df["risk_kalman"].to_numpy())
-    temporal_flip = compute_prediction_jitter(np.asarray(test_r_preds))
+    window_frames = test_df.iloc[test_ds.window_end_rows]
+    (raw_flip, kalman_flip, temporal_flip), flip_transitions = window_flip_rates(window_frames, test_r_preds)
 
     metrics = {
         "device": torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu",
@@ -270,6 +281,7 @@ def main() -> None:
         "flip_rate_raw_reba": round(raw_flip, 4),
         "flip_rate_kalman_reba": round(kalman_flip, 4),
         "flip_rate_temporal_bf16": round(temporal_flip, 4),
+        "flip_transition_count": flip_transitions,
         "classification_report": classification_report(test_r_true, test_r_preds, output_dict=True, zero_division=0),
     }
     Path(args.out_metrics).write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")

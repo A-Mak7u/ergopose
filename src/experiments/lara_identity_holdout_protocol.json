@@ -1,0 +1,114 @@
+{
+  "name": "LARa v3 identity holdout",
+  "split": "test",
+  "sampling_seed": 130811,
+  "source_selection": "All four L01 test clips and four seeded draws without replacement from each of L02 and L03. Pools sorted by video ID. Coverage of groups only as supported by source. Frame thresholds and methods fixed before scoring.",
+  "videos": [
+    {
+      "video_id": "L01_S03_R13",
+      "scenario": "L01",
+      "split": "test",
+      "participant_group": "lara_v3_s03"
+    },
+    {
+      "video_id": "L01_S05_R11",
+      "scenario": "L01",
+      "split": "test",
+      "participant_group": "lara_v3_s05"
+    },
+    {
+      "video_id": "L01_S13_R01",
+      "scenario": "L01",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L01_S13_R02",
+      "scenario": "L01",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L02_S13_R03",
+      "scenario": "L02",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L02_S13_R04",
+      "scenario": "L02",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L02_S13_R12",
+      "scenario": "L02",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L02_S13_R14",
+      "scenario": "L02",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L03_S13_R24",
+      "scenario": "L03",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L03_S13_R26",
+      "scenario": "L03",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L03_S13_R27",
+      "scenario": "L03",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    },
+    {
+      "video_id": "L03_S13_R28",
+      "scenario": "L03",
+      "split": "test",
+      "participant_group": "lara_v3_s13"
+    }
+  ],
+  "methods": [
+    "largest_box",
+    "seeded_tracker",
+    "automatic_tracker"
+  ],
+  "tracker_provenance_sha256": "ed33e43f808305a6c0ee981afd8f17d4e1fd0701a8eef560c6d3a4b4f1cc8c83",
+  "routine_fractions": [
+    0.12,
+    0.27,
+    0.42,
+    0.57,
+    0.72,
+    0.87
+  ],
+  "initial_seconds": [
+    0.7,
+    1.7,
+    3.2,
+    5.5,
+    8.0,
+    9.8
+  ],
+  "review": {
+    "regular": "Six uniform phase-independent frames per clip.",
+    "crowded": "Up to two draws based on simultaneous raw YOLO proposals; adjudicate if actually crowded.",
+    "recovery": "Up to two draws after a recent raw proposal count decrease and recovery; inspect frames at -1.2 s, -0.8 s, -0.4 s and the endpoint. Score confirmed recovery only if the clip shows the identified target partly or fully behind an object/person shortly before a clear endpoint.",
+    "ground_truth": "Review blinded sheets with A/B/C spatial proposals and marker suit, before looking at tracker predictions. Store a list of accepted proposals, visible target with no matching proposal (missing), target confirmed not visible (absent), or uncertainty. Keep silhouettes or clipped cases ambiguous when evidence is insufficient.",
+    "manual_seed": "One independent visually confirmed proposal before all evaluated timestamps, from the same six initial snapshots per clip."
+  },
+  "metrics": {
+    "primary": "Correct target pick fraction on adjudicated target-present routine frames. Include detection failures in denominator and report wrong-person and missing separately.",
+    "secondary": "Report crowded and explicitly confirmed occlusion-recovery anchors separately, and report false assignment when target is known absent. Count paired wins/losses. Results descriptive due to few independent participants.",
+    "whole_corpus_gate": "Promote a fully automatic method only if it improves the primary correct rate by at least 5 percentage points, has no increase in wrong-person rate on primary frames, and does not lower the correct rates on either the crowded or verified recovery sets when at least ten anchors are available in each. No tuning on this holdout. Manual input counts as human-in-the-loop."
+  }
+}

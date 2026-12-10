@@ -242,3 +242,17 @@ def blur_face_from_keypoints(
         ksize = max(15, ((min(roi.shape[:2]) // 3) | 1))
         out[y1:y2, x1:x2] = cv2.GaussianBlur(roi, (ksize, ksize), 0)
     return out
+
+
+def redact_frame_faces(
+    frame: np.ndarray,
+    detected_people: Sequence[tuple[np.ndarray, np.ndarray, np.ndarray]],
+    *,
+    observed_primary_keypoints: np.ndarray,
+    observed_primary_confidences: np.ndarray,
+) -> np.ndarray:
+    """Размывает лица по детекциям текущего кадра."""
+    redacted = frame
+    for _, keypoints, confidences in detected_people:
+        redacted = blur_face_from_keypoints(redacted, keypoints, confidences)
+    return blur_face_from_keypoints(redacted, observed_primary_keypoints, observed_primary_confidences)

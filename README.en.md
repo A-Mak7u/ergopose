@@ -47,4 +47,4 @@ streamlit run demo/app.py
 - [Pose extractors](src/pose_extractors.py) and [occlusion filtering](src/occlusion_kalman.py) estimate joints and filter their trajectories when a load blocks the view.
 - [Ergonomic scoring](src/ergonomics.py) computes angles, movement phases and approximate REBA risk classes. [TemporalErgoNet training](src/train_temporal.py) fits the sequence model.
 - [Dataset preparation](src/build_dataset.py), [hardware benchmarking](src/benchmark.py) and [ablation experiments](src/ablation_and_crossval.py) contain the experiment entry points.
-- [Tests](src/test_ergo_kalman.py), [Streamlit demo](demo/app.py), [article sources](article/) and [result tables](results/) are available in this repository.
+- [Tests](src/test_ergo_kalman.py), [Streamlit demo](demo/app.py), [article sources](article.tex) and [result tables](results/) are available in this repository.
